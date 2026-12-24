@@ -1,0 +1,8 @@
+{
+  "name": "find",
+  "version": "1.0.0",
+  "description": "A lightweight front-end for finding tennis players and games.",
+  "scripts": {},
+  "private": true,
+  "type": "commonjs"
+}
