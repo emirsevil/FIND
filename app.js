@@ -7,6 +7,22 @@ const players = [
   { id: "oliver", name: "Oliver Reed", initials: "OR", color: "avatar-rose", distance: "3.0 mi away", rating: "3.0 NTRP", bio: "Beginner-friendly games and plenty of good vibes.", tags: ["Casual", "Doubles"] }
 ];
 
+function dateForNextWeekday(weekday) {
+  const date = new Date();
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() + ((weekday - date.getDay() + 7) % 7 || 7));
+  return date;
+}
+
+function localDateValue(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function eventDateLabel(date, time) {
+  const gameDate = new Date(`${date}T${time}`);
+  return `${gameDate.toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" })} · ${gameDate.toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })}`;
+}
+
 const conversations = [
   { id: "maya", name: "Maya Chen", initials: "MC", color: "avatar-rose", messages: [{ text: "Hey! Want to hit at McCarren this weekend?", mine: false, time: "10:42 AM" }, { text: "That sounds great! Saturday morning works for me.", mine: true, time: "10:48 AM" }, { text: "Perfect, how about 9:30?", mine: false, time: "10:51 AM" }] },
   { id: "leo", name: "Leo Martinez", initials: "LM", color: "avatar-blue", messages: [{ text: "I saw you’re looking for a 3.5 match. I’m free Thursday!", mine: false, time: "Yesterday" }, { text: "Thursday after 6 works. Let’s find a court.", mine: true, time: "Yesterday" }] },
@@ -14,12 +30,12 @@ const conversations = [
 ];
 
 const events = [
-  { id: "saturday-doubles", title: "Saturday doubles at McCarren", day: "14", month: "JUN", time: "Sat, 9:00 AM", place: "McCarren Park Courts", level: "All levels", attendees: 3, capacity: 4, joined: false, host: "Maya Chen" },
-  { id: "sunset-social", title: "Sunset social hit", day: "15", month: "JUN", time: "Sun, 5:30 PM", place: "Fort Greene Park", level: "Beginner friendly", attendees: 5, capacity: 8, joined: true, host: "Jordan Davis" }
+  { id: "saturday-doubles", title: "Saturday doubles at McCarren", date: localDateValue(dateForNextWeekday(6)), startTime: "09:00", place: "McCarren Park Courts", level: "All levels", attendees: 3, capacity: 4, joined: false, host: "Maya Chen" },
+  { id: "sunset-social", title: "Sunset social hit", date: localDateValue(dateForNextWeekday(0)), startTime: "17:30", place: "Fort Greene Park", level: "Beginner friendly", attendees: 5, capacity: 8, joined: true, host: "Jordan Davis" }
 ];
 const matches = [
-  { name: "Maya Chen", initials: "MC", color: "avatar-rose", type: "Singles · 3.5 NTRP", date: "Saturday, June 14 · 9:30 AM", place: "McCarren Park Courts", status: "Confirmed" },
-  { name: "Leo Martinez", initials: "LM", color: "avatar-blue", type: "Singles · 4.0 NTRP", date: "Thursday, June 19 · 6:00 PM", place: "Fort Greene Park", status: "Needs a court" }
+  { name: "Maya Chen", initials: "MC", color: "avatar-rose", type: "Singles · 3.5 NTRP", date: eventDateLabel(localDateValue(dateForNextWeekday(6)), "09:30"), place: "McCarren Park Courts", status: "Confirmed" },
+  { name: "Leo Martinez", initials: "LM", color: "avatar-blue", type: "Singles · 4.0 NTRP", date: eventDateLabel(localDateValue(dateForNextWeekday(4)), "18:00"), place: "Fort Greene Park", status: "Needs a court" }
 ];
 
 let activeView = "discover";
@@ -61,7 +77,7 @@ function render() {
 function renderDiscover() {
   const welcome = node("section", "welcome-row");
   const welcomeCopy = node("div");
-  welcomeCopy.append(node("div", "eyebrow", "MONDAY, JUNE 9, 2025"), node("h1", "", "Find your next match, Jordan"), node("p", "welcome-subtitle", "Your neighborhood is full of people ready to play."));
+  welcomeCopy.append(node("div", "eyebrow", new Date().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).toUpperCase()), node("h1", "", "Find your next match, Jordan"), node("p", "welcome-subtitle", "Your neighborhood is full of people ready to play."));
   welcome.append(welcomeCopy, button("+  Create an event", "button-primary", openEventModal));
   content.append(welcome);
 
@@ -149,9 +165,10 @@ function renderPlayers() {
 function createEventCard(event) {
   const card = node("article", "event-card");
   const date = node("div", "date-tile");
-  date.append(node("strong", "", event.day), node("span", "", event.month));
+  const eventDate = new Date(`${event.date}T12:00:00`);
+  date.append(node("strong", "", String(eventDate.getDate()).padStart(2, "0")), node("span", "", eventDate.toLocaleString("en", { month: "short" }).toUpperCase()));
   const info = node("div", "event-info");
-  info.append(node("h3", "event-title", event.title), node("p", "event-meta", `${event.time} · ${event.place}`), node("p", "event-meta", event.level));
+  info.append(node("h3", "event-title", event.title), node("p", "event-meta", `${eventDateLabel(event.date, event.startTime)} · ${event.place}`), node("p", "event-meta", event.level));
   const footer = node("div", "event-footer");
   footer.append(node("span", "attendees", `${event.attendees}/${event.capacity} players`));
   const joinButton = button(event.joined ? "Going ✓" : "Join game", event.joined ? "button-secondary" : "button-primary", () => {
@@ -322,6 +339,7 @@ function openEventModal() {
     control.id = `event-${field.name}`;
     control.name = field.name;
     control.required = Boolean(field.required);
+    if (field.name === "date") control.min = localDateValue(new Date());
     wrapper.append(label, control);
     grid.append(wrapper);
   });
@@ -334,13 +352,17 @@ function openEventModal() {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const values = new FormData(form);
-    const date = new Date(`${values.get("date")}T00:00:00`);
+    const dateValue = String(values.get("date"));
+    const startTime = String(values.get("time"));
+    if (new Date(`${dateValue}T${startTime}`) <= new Date()) {
+      showToast("Choose a future date and time for your game.");
+      return;
+    }
     const eventItem = {
       id: `event-${Date.now()}`,
       title: String(values.get("title")).trim(),
-      day: String(date.getDate()).padStart(2, "0"),
-      month: date.toLocaleString("en", { month: "short" }).toUpperCase(),
-      time: `${date.toLocaleDateString("en", { weekday: "short" })}, ${new Date(`2000-01-01T${values.get("time")}`).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" })}`,
+      date: dateValue,
+      startTime,
       place: String(values.get("place")).trim(),
       level: String(values.get("level")),
       attendees: 1,
